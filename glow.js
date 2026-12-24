@@ -33,6 +33,11 @@
     } else if (what === 2) {
       held = pixels;
       pixels = null;
+    } else if (what === 3 && sound.length) {
+      const all = new Float32Array(sound.reduce((n, chunk) => n + chunk.length, 0));
+      sound.reduce((at, chunk) => (all.set(chunk, at), at + chunk.length), 0);
+      sound = [];
+      held = new Uint8Array(all.buffer);
     }
     return held ? held.length : 0;
   }
@@ -55,6 +60,81 @@
       };
     },
   });
+
+  // ---- hearing the beat ----
+
+  // A browser cannot listen to what the device plays, only to the room.
+  let microphone = null;
+  let sound = [];
+
+  async function listen() {
+    if (microphone) return stopListening();
+    // Made before any waiting, while the tap still counts as the user's.
+    const context = new AudioContext();
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
+      // The phone-call filters would flatten exactly the hits being listened for.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      const node = context.createScriptProcessor(1024, 1, 1);
+      let peak = 0.05;
+      node.onaudioprocess = (event) => {
+        const samples = event.inputBuffer.getChannelData(0);
+        // A room is much quieter than the sound card, so bring it up to the
+        // level the drum detector expects, slowly enough to keep each hit.
+        peak = samples.reduce((top, x) => Math.max(top, Math.abs(x)), peak * 0.995);
+        const gain = Math.min(20, 0.5 / peak);
+        sound.push(samples.map((x) => x * gain));
+        if (sound.length > 50) sound.shift();
+      };
+      context.createMediaStreamSource(stream).connect(node);
+      node.connect(context.destination);
+      await context.resume();
+      microphone = { context, stream, node };
+      queue.push({ type: "microphone", rate: context.sampleRate });
+      $("listen").textContent = "Stop listening";
+      $("listen").setAttribute("aria-pressed", "true");
+      note("Listening. If Spotify paused, press play again.");
+    } catch {
+      context.close();
+      note("Could not use the microphone.");
+    }
+  }
+
+  function stopListening() {
+    if (!microphone) return;
+    microphone.node.onaudioprocess = null;
+    microphone.stream.getTracks().forEach((track) => track.stop());
+    microphone.context.close();
+    microphone = null;
+    sound = [];
+    if (navigator.audioSession) navigator.audioSession.type = "auto";
+    queue.push({ type: "microphone", rate: 0 });
+    $("listen").textContent = "Listen for beats";
+    $("listen").setAttribute("aria-pressed", "false");
+  }
+
+  // ---- keeping it smooth ----
+
+  let gaps = [];
+  let before = 0;
+  function watchFrames(time) {
+    const gap = time - before;
+    before = time;
+    // Long gaps mean the page was in the background, not that drawing is slow.
+    if (gap < 250) gaps.push(gap);
+    if (gaps.length === 180) {
+      gaps.sort((a, b) => a - b);
+      if (gaps[90] > 22 && glowScale > 1) {
+        glowScale = 1;
+        dispatchEvent(new Event("resize"));
+      }
+      gaps = [];
+    }
+    requestAnimationFrame(watchFrames);
+  }
+  requestAnimationFrame(watchFrames);
 
   // ---- lyrics ----
 
@@ -119,6 +199,7 @@
 
   function signOut(why) {
     for (const k of ["access", "refresh", "expires", "verifier", "state"]) store.drop(k);
+    stopListening();
     queue.push({ type: "nothing" });
     showSignIn(why);
   }
@@ -170,7 +251,7 @@
     if (document.hidden || !store.get("refresh") || asking) return;
     if (now() < quietUntil) return schedule((quietUntil - now()) * 1000);
     asking = true;
-    let wait = 1500;
+    let wait = 1000;
     try {
       const before = now();
       const command = commands;
@@ -187,12 +268,14 @@
       } else if (reply.status === 204) {
         last = null;
         queue.push({ type: "nothing" });
-        wait = 3000;
+        wait = 2000;
       } else if (reply.ok) {
         note("");
         const data = await reply.json();
         read(data, at);
-        if (!data.is_playing) wait = 3000;
+        if (!data.is_playing) wait = 2000;
+        // Look again just as the song ends, so the next one starts on time.
+        else if (data.item) wait = Math.min(wait, Math.max(300, data.item.duration_ms - data.progress_ms + 150));
       }
     } catch (error) {
       if (error.refused) signOut("Please connect to Spotify again.");
@@ -314,6 +397,7 @@
   for (const event of ["copy", "cut", "paste"]) $("sign-in").addEventListener(event, (e) => e.stopPropagation());
   $("sooner").addEventListener("click", () => queue.push({ type: "nudge", by: 1 }));
   $("later").addEventListener("click", () => queue.push({ type: "nudge", by: -1 }));
+  $("listen").addEventListener("click", listen);
   $("effects").addEventListener("click", () => queue.push({ type: "effects" }));
   $("leave").addEventListener("click", () => signOut());
   for (const event of ["pointerdown", "pointermove"]) addEventListener(event, showTools);

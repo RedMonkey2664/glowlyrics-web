@@ -39,7 +39,7 @@
   #tools.shown { opacity: 1; visibility: visible; }
   #tools button { padding: 9px 12px; background: none; }
   #tools button:hover { background: #ffffff1f; }
-  #note { position: fixed; left: 50%; bottom: 40%; translate: -50% 0; width: min(520px, 90%); padding: 12px 16px; border-radius: 14px; background: #000000b3; text-align: center; font-size: 14px; }
+  #note { position: fixed; left: 50%; bottom: 18%; translate: -50% 0; width: min(520px, 90%); padding: 12px 16px; border-radius: 14px; background: #000000b3; text-align: center; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -48,6 +48,7 @@
 <div id="tools" hidden>
   <button id="later">Lyrics later</button>
   <button id="sooner">Lyrics sooner</button>
+  <button id="listen" aria-pressed="false">Listen for beats</button>
   <button id="effects">Beat effects</button>
   <button id="leave">Sign out</button>
 </div>
@@ -66,6 +67,12 @@
   </form>
 </div>
 
+<script>
+  // Sharp enough on a high resolution screen, with far fewer pixels to fill.
+  // glow.js lowers it further if frames are still slow.
+  let glowScale = Math.min(window.devicePixelRatio || 1, 1.5);
+  Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => glowScale });
+</script>
 <!-- The loader assigns this without declaring it, which its strict mode refuses. -->
 <script>var register_plugin;</script>
 <script src="mq_js_bundle.js"></script>
