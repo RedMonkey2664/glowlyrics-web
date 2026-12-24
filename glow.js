@@ -309,6 +309,9 @@
     if (!/^[0-9a-f]{32}$/i.test(client)) return ($("error").textContent = "A Client ID is 32 letters and digits.");
     signIn(client);
   });
+  // The loader takes over copy and paste for the whole page, which would leave
+  // the Client ID box unable to receive either. Keep the form's to itself.
+  for (const event of ["copy", "cut", "paste"]) $("sign-in").addEventListener(event, (e) => e.stopPropagation());
   $("sooner").addEventListener("click", () => queue.push({ type: "nudge", by: 1 }));
   $("later").addEventListener("click", () => queue.push({ type: "nudge", by: -1 }));
   $("effects").addEventListener("click", () => queue.push({ type: "effects" }));
