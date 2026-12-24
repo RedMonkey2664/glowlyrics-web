@@ -1,0 +1,10 @@
+{
+  "name": "GlowLyrics",
+  "short_name": "GlowLyrics",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#08060c",
+  "theme_color": "#08060c",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
